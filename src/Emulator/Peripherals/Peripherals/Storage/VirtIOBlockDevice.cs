@@ -90,6 +90,7 @@ namespace Antmicro.Renode.Peripherals.Storage
 
         public override bool ProcessChain(Virtqueue vqueue)
         {
+            status = (byte)VirtIOBlockRequestStatus.Success;
             vqueue.ReadDescriptorMetadata();
             vqueue.TryReadFromBuffers(Marshal.SizeOf(typeof(Header)), out var hdrBuff);
             if(!Packet.TryDecode<Header>(hdrBuff, out var hdr))
