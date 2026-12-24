@@ -73,7 +73,9 @@ namespace Antmicro.Renode.Peripherals.Storage
 
             MMIORegisters.DriverFeatures.Define(this)
                .WithValueField(0, 32, FieldMode.Write, name: "guestbits", writeCallback: (_, val) =>
-                    driverFeatureBits = (driverFeatureBitsIndex.Value ? (ulong)val << 32 : 0));
+                    driverFeatureBits = driverFeatureBitsIndex.Value
+                        ? (driverFeatureBits & 0xFFFFFFFFUL) | ((ulong)val << 32)
+                        : (driverFeatureBits & ~0xFFFFFFFFUL) | val);
 
             MMIORegisters.DriverFeaturesSelected.Define(this)
                 .WithFlag(0, out driverFeatureBitsIndex, FieldMode.Write, name: "guest_sel")
