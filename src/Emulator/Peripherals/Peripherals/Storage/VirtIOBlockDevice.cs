@@ -35,6 +35,7 @@ namespace Antmicro.Renode.Peripherals.Storage
                 Virtqueues[i] = new Virtqueue(this, Virtqueue.QueueMaxSize);
             }
             BitHelper.SetBit(ref deviceFeatureBits, (byte)FeatureBits.BlockFlagFlush, true);
+            BitHelper.SetBit(ref deviceFeatureBits, (byte)FeatureBits.BlockFlagSegmentsMaxNum, true);
             BitHelper.SetBit(ref deviceFeatureBits, (byte)FeatureBits.BlockFlagConfigWCE, true);
             DefineRegisters();
 
@@ -107,11 +108,12 @@ namespace Antmicro.Renode.Peripherals.Storage
 
             // A flush request has no data descriptor: only the header and the status.
             // Reading one here would make WriteStatus write past the end of the chain.
+            // The data of a request may span several descriptors (VIRTIO_BLK_F_SEG_MAX); the
+            // last byte of the chain is the status, so everything before it is data.
             var length = 0;
             if(hdr.Type != BlockOperations.Flush)
             {
-                vqueue.ReadDescriptorMetadata();
-                length = vqueue.Descriptor.Length;
+                length = vqueue.GetRemainingChainLength() - StatusSize;
             }
 
             switch(hdr.Type)
@@ -197,6 +199,11 @@ namespace Antmicro.Renode.Peripherals.Storage
 
             // With this register driver can choose whether it will use write-back or write-through caching mode.
             // It should be 0 by default.
+            // QEMU reports queue size - 2 (126 for its old 128 default); 126 is valid for every
+            // queue size this device can offer and lets guests map multi-page buffers.
+            Registers.SegMax.Define(this)
+                .WithValueField(0, 32, FieldMode.Read, name: "seg_max", valueProviderCallback: _ => SegmentsMax);
+
             Registers.Writeback.Define(this)
                 .WithValueField(0, 8, FieldMode.Read, name: "writeback", valueProviderCallback: _ => 0);
         }
@@ -215,6 +222,9 @@ namespace Antmicro.Renode.Peripherals.Storage
         private long capacity;
         private Stream storage;
         private byte status;
+
+        private const int StatusSize = 1;
+        private const uint SegmentsMax = 126;
         private byte[] diskIdBytes;
 
         private const int SectorSize = 0x200;
