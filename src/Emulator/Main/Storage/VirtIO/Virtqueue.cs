@@ -167,6 +167,25 @@ namespace Antmicro.Renode.Storage.VirtIO
             }
         }
 
+        public int GetRemainingChainLength()
+        {
+            var total = -currentBufferIdx;
+            var index = DescriptorIndex;
+            for(var visited = 0UL; visited < Size; visited++)
+            {
+                var address = DescTableAddress + DescriptorSize * (ulong)index;
+                var descriptor = Packet.Decode<DescriptorMetadata>(parent.BusController.ReadBytes(address, DescriptorSizeOffset, context: GetCurrentContext()));
+                total += descriptor.Length;
+                if((descriptor.Flags & (ushort)DescriptorFlags.Next) == 0)
+                {
+                    return total;
+                }
+                index = descriptor.Next;
+            }
+            parent.Log(LogLevel.Error, "Descriptor chain longer than the queue size; it may be circular");
+            return total;
+        }
+
         public void ReadDescriptorMetadata()
         {
             parent.Log(LogLevel.Debug, "Reading desc meta, queueIndex: {0}, descIndex: {1}", ArrayIndex, DescriptorIndex);
