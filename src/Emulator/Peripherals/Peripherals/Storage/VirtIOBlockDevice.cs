@@ -104,8 +104,13 @@ namespace Antmicro.Renode.Peripherals.Storage
                 return false;
             }
 
-            vqueue.ReadDescriptorMetadata();
-            var length = vqueue.Descriptor.Length;
+            // A flush request has no data descriptor.
+            var length = 0;
+            if(hdr.Type != BlockOperations.Flush)
+            {
+                vqueue.ReadDescriptorMetadata();
+                length = vqueue.Descriptor.Length;
+            }
 
             switch(hdr.Type)
             {
