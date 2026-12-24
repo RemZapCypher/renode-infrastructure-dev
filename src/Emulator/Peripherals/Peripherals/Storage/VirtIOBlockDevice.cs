@@ -91,7 +91,6 @@ namespace Antmicro.Renode.Peripherals.Storage
 
         public override bool ProcessChain(Virtqueue vqueue)
         {
-            // The status belongs to this request; an earlier unsupported request must not leak into it.
             status = (byte)VirtIOBlockRequestStatus.Success;
             vqueue.ReadDescriptorMetadata();
             vqueue.TryReadFromBuffers(Marshal.SizeOf(typeof(Header)), out var hdrBuff);
@@ -106,10 +105,7 @@ namespace Antmicro.Renode.Peripherals.Storage
                 return false;
             }
 
-            // A flush request has no data descriptor: only the header and the status.
-            // Reading one here would make WriteStatus write past the end of the chain.
-            // The data of a request may span several descriptors (VIRTIO_BLK_F_SEG_MAX); the
-            // last byte of the chain is the status, so everything before it is data.
+            // A flush request has no data descriptor.
             var length = 0;
             if(hdr.Type != BlockOperations.Flush)
             {
@@ -199,8 +195,6 @@ namespace Antmicro.Renode.Peripherals.Storage
 
             // With this register driver can choose whether it will use write-back or write-through caching mode.
             // It should be 0 by default.
-            // QEMU reports queue size - 2 (126 for its old 128 default); 126 is valid for every
-            // queue size this device can offer and lets guests map multi-page buffers.
             Registers.SegMax.Define(this)
                 .WithValueField(0, 32, FieldMode.Read, name: "seg_max", valueProviderCallback: _ => SegmentsMax);
 

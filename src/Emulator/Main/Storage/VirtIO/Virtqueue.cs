@@ -167,11 +167,6 @@ namespace Antmicro.Renode.Storage.VirtIO
             }
         }
 
-        /// <summary>
-        /// Returns the summed length of the descriptors from the current one to the end of the
-        /// chain, minus the bytes of the current buffer already consumed. The read position is
-        /// not changed.
-        /// </summary>
         public int GetRemainingChainLength()
         {
             var total = -currentBufferIdx;
