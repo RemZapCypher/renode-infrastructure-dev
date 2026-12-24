@@ -12,10 +12,6 @@ using Antmicro.Renode.Peripherals.Miscellaneous;
 
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
-    // Model of the ARM PrimeCell PL061 GPIO (ARM DDI 0190B): eight pins, an address-masked
-    // data register, edge and level interrupt detection with one combined interrupt output,
-    // and the PrimeCell identification registers. The integration test registers and the
-    // hardware control interface signals are not modelled.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class Arm_PL061 : BaseGPIOPort, IDoubleWordPeripheral, IKnownSize, IProvidesRegisterCollection<DoubleWordRegisterCollection>
     {
@@ -31,7 +27,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             if(offset < DataWindowEnd)
             {
-                // Reads have no side effects, which the byte access translation relies on.
                 return (uint)(Pad & DataMask(offset));
             }
             if(offset >= IdentificationStart)
@@ -65,18 +60,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             var bit = (byte)(1 << number);
             inputLevel = value ? (byte)(inputLevel | bit) : (byte)(inputLevel & ~bit);
             this.Log(LogLevel.Noisy, "Input pin {0} set to {1}", number, value);
-            // The inherited State array is not used: the external level must survive a device reset.
             UpdatePins();
         }
 
         public override void Reset()
         {
-            // The order matters with loop-back wiring: registers first, so that pins lowered by
-            // base.Reset() cannot be driven again from stale register values.
+            // Registers first: with loop-back wiring, base.Reset() re-enters OnGPIO.
             RegistersCollection.Reset();
             outputLatch = 0;
             base.Reset();
-            // Discard edges latched by re-entrant calls while the pins were lowered.
             edgeLatch = 0;
             previousPad = Pad;
             UpdateInterrupt();
@@ -91,8 +83,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private void DefineRegisters()
         {
-            // Bits 31:8 are reserved in every register. They are silent because a byte access at
-            // lanes 1-3 reaches them through the access translation.
             Registers.Direction.Define(this)
                 .WithValueField(0, 8, out direction, name: "GPIODIR",
                     writeCallback: (_, __) => UpdatePins())
@@ -132,7 +122,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 .WithWriteCallback((_, value) =>
                     this.Log(LogLevel.Warning, "Write of 0x{0:X} to the read-only GPIOMIS register ignored", value));
 
-            // Write-only: the latch cleared here is edgeLatch, not this field's storage.
             Registers.InterruptClear.Define(this)
                 .WithValueField(0, 8, FieldMode.Write, name: "GPIOIC",
                     writeCallback: (_, value) => ClearEdges((byte)value))
@@ -162,13 +151,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             var changed = (byte)(pad ^ previousPad);
             if(changed != 0)
             {
-                // Edge-sensed pins only. Both edges if GPIOIBE is set, otherwise only a change to
-                // the GPIOIEV level. Edges are latched whether or not the pin is unmasked.
                 var qualifying = (byte)(changed & ~interruptSense.Value
                     & (interruptBothEdges.Value | ~(pad ^ interruptEvent.Value)));
                 edgeLatch |= qualifying;
-                // State is committed before any GPIO is driven, because GPIO.Set calls receivers
-                // synchronously and loop-back wiring re-enters this method.
+                // Commit state before driving GPIOs: GPIO.Set re-enters this method synchronously.
                 previousPad = pad;
                 this.Log(LogLevel.Noisy, "Pad 0x{0:X2}, changed 0x{1:X2}, new edges 0x{2:X2}", pad, changed, qualifying);
             }
@@ -202,12 +188,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             UpdateInterrupt();
         }
 
-        // Pins driven by software: outputs in GPIODIR that are not in hardware mode (GPIOAFSEL).
         private byte DrivenMask => (byte)(direction.Value & ~modeControl.Value);
 
         private byte Pad => (byte)((outputLatch & DrivenMask) | (inputLevel & ~DrivenMask));
 
-        // A bit is 1 where the pad equals the GPIOIEV level.
         private byte LevelStatus => (byte)~(Pad ^ interruptEvent.Value);
 
         private byte RawStatus => (byte)((edgeLatch & ~interruptSense.Value) | (LevelStatus & interruptSense.Value));
@@ -216,7 +200,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private byte OutputLevels => (byte)(outputLatch & DrivenMask);
 
-        // Address bits PADDR[9:2] select which GPIODATA bits an access affects.
         private static byte DataMask(long offset) => (byte)(offset >> 2);
 
         private byte outputLatch;
@@ -239,13 +222,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private static readonly byte[] IdentificationBytes =
         {
-            0x61, 0x10, 0x04, 0x00, // GPIOPeriphID0-3
-            0x0D, 0xF0, 0x05, 0xB1  // GPIOPCellID0-3
+            0x61, 0x10, 0x04, 0x00,
+            0x0D, 0xF0, 0x05, 0xB1
         };
 
         private enum Registers : long
         {
-            // 0x000-0x3FC is the GPIODATA window, decoded in ReadDoubleWord and WriteDoubleWord.
             Direction = 0x400,
             InterruptSense = 0x404,
             InterruptBothEdges = 0x408,
@@ -255,7 +237,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             MaskedInterruptStatus = 0x418,
             InterruptClear = 0x41C,
             ModeControlSelect = 0x420,
-            // 0xFE0-0xFFC are the identification registers, served by idHelper.
         }
     }
 }
